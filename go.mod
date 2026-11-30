@@ -6,7 +6,7 @@ module github.com/metio/matrix-alertmanager-receiver
 go 1.26.0
 
 require (
-	github.com/prometheus/alertmanager v0.35.0
+	github.com/prometheus/alertmanager v0.35.1
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.74.0
 	github.com/rs/zerolog v1.35.1
