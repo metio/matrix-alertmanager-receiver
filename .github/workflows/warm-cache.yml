@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: The matrix-alertmanager-receiver Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Warm cache
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/.breto.edn"
+      - "**/breto.lock"
+      - .github/workflows/warm-cache.yml
+  schedule:
+    - cron: 17 3 * * *
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    name: Warm
+    uses: metio/ci/.github/workflows/warm-cache.yml@4c9199e7b8e721e5d3e519c48debc382e5c75cce # 2026.12.1220427
+    with:
+      combinations: |
+        [{"runs-on": "ubuntu-latest"}]
