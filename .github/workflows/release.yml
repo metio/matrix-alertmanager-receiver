@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: metio/ci/breto@ea51f93c544bfae83c8aaa180ea6c5ff2e8da2b3 # 2026.11.29225659
+      - uses: metio/ci/breto@4606236fd6c0f96ed935768cdac76498c02f8c4e # 2026.12.7081219
         with:
           registries: github:metio/toolchains
       - name: Set the release version
@@ -107,7 +107,7 @@ jobs:
       - name: Calculate Checksums
         run: sha256sum ./*.tar.gz > "matrix-alertmanager-receiver_${VERSION}_SHA256SUMS"
         working-directory: dist
-      - uses: metio/ci/cosign-sign-blob@ea51f93c544bfae83c8aaa180ea6c5ff2e8da2b3 # 2026.11.29225659
+      - uses: metio/ci/cosign-sign-blob@4606236fd6c0f96ed935768cdac76498c02f8c4e # 2026.12.7081219
         with:
           file: dist/matrix-alertmanager-receiver_${{ needs.prepare.outputs.release_version }}_SHA256SUMS
       - name: Create Release
