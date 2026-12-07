@@ -8,7 +8,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o matrix-alertmanager-receiver
 
-FROM gcr.io/distroless/base-debian13:latest@sha256:1eb7e763df3f75a0d0eab87368f04e1bc61ce268caf3f2cbae765fa8fd4fd3e8
+FROM gcr.io/distroless/base-debian13:latest@sha256:c2a088eab6618548f6f9077d9db72fe5a8ddc4829e20c7d4a93d1e1bd3105cec
 COPY --from=build /app/matrix-alertmanager-receiver /
 USER nonroot:nonroot
 ENTRYPOINT ["/matrix-alertmanager-receiver"]
