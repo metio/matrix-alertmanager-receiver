@@ -73,7 +73,7 @@ func main() {
 	}
 	slog.InfoContext(ctx, "Request authorizer function created")
 
-	http.HandleFunc(configuration.HTTPServer.AlertsPathPrefix, handler.AlertsHandler(ctx, sendingFunc, templatingFunc, extractorFunc, authorizerFunc))
+	http.HandleFunc(configuration.HTTPServer.AlertsPathPrefix, handler.AlertsHandler(ctx, sendingFunc, templatingFunc, extractorFunc, authorizerFunc, configuration.Matrix.RoomLabel))
 	if configuration.HTTPServer.MetricsEnabled {
 		slog.InfoContext(ctx, "Enabling metrics endpoint")
 		http.Handle(configuration.HTTPServer.MetricsPath, promhttp.Handler())

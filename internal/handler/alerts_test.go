@@ -8,12 +8,15 @@ package handler
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/metio/matrix-alertmanager-receiver/internal/config"
 	"github.com/prometheus/alertmanager/template"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 func TestAlertsHandlerRejectsOversizedBody(t *testing.T) {
@@ -22,7 +25,8 @@ func TestAlertsHandlerRejectsOversizedBody(t *testing.T) {
 		func(string, string) { sent++ },
 		func(template.Alert, *template.Data) (string, error) { return "message", nil },
 		CreateRoomExtractor("/alerts/"),
-		CreateAlwaysAllowedAuthorizer())
+		CreateAlwaysAllowedAuthorizer(),
+		func(room string) string { return room })
 
 	alert := `{"status":"firing","labels":{},"annotations":{}},`
 	count := MaxAlertsBodyBytes/len(alert) + 1
@@ -46,7 +50,8 @@ func TestAlertsHandlerAcceptsBodyWithinLimit(t *testing.T) {
 		func(string, string) { sent++ },
 		func(template.Alert, *template.Data) (string, error) { return "message", nil },
 		CreateRoomExtractor("/alerts/"),
-		CreateAlwaysAllowedAuthorizer())
+		CreateAlwaysAllowedAuthorizer(),
+		func(room string) string { return room })
 
 	request := httptest.NewRequest(http.MethodPost, "/alerts/room", strings.NewReader(`{"alerts":[{"status":"firing"}]}`))
 	recorder := httptest.NewRecorder()
@@ -57,5 +62,31 @@ func TestAlertsHandlerAcceptsBodyWithinLimit(t *testing.T) {
 	}
 	if sent != 1 {
 		t.Errorf("expected one message to be sent, got %d", sent)
+	}
+}
+
+func TestAlertsHandlerBoundsRoomLabel(t *testing.T) {
+	alertsTotal.Reset()
+	alertsHandler := AlertsHandler(context.Background(),
+		func(string, string) {},
+		func(template.Alert, *template.Data) (string, error) { return "message", nil },
+		CreateRoomExtractor("/alerts/"),
+		CreateAlwaysAllowedAuthorizer(),
+		config.Matrix{RoomMapping: map[string]string{"ops": "!ops:example.com"}}.RoomLabel)
+
+	paths := []string{"/alerts/ops", "/alerts/!ops:example.com"}
+	for i := range 100 {
+		paths = append(paths, fmt.Sprintf("/alerts/unknown-%d", i))
+	}
+	for _, path := range paths {
+		request := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{"alerts":[{"status":"firing"}]}`))
+		alertsHandler(httptest.NewRecorder(), request)
+	}
+
+	if series := testutil.CollectAndCount(alertsTotal); series != 3 {
+		t.Errorf("expected 3 series, got %d", series)
+	}
+	if count := testutil.ToFloat64(alertsTotal.WithLabelValues("other")); count != 100 {
+		t.Errorf("expected 100 alerts for unknown rooms, got %v", count)
 	}
 }
