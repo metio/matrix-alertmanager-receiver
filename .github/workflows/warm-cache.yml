@@ -19,7 +19,7 @@ permissions:
 jobs:
   warm:
     name: Warm
-    uses: metio/ci/.github/workflows/warm-cache.yml@4606236fd6c0f96ed935768cdac76498c02f8c4e # 2026.12.7081219
+    uses: metio/ci/.github/workflows/warm-cache.yml@0c5579b24de42d7423d86860f771e95a8b02b114 # 2026.12.18144034
     with:
       combinations: |
         [{"runs-on": "ubuntu-latest"}]
