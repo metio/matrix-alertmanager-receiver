@@ -81,14 +81,26 @@ func main() {
 	slog.InfoContext(ctx, "Handlers configured")
 
 	listenAddr := fmt.Sprintf("%v:%v", configuration.HTTPServer.Address, configuration.HTTPServer.Port)
-	server := &http.Server{Addr: listenAddr, ReadHeaderTimeout: 10 * time.Second}
-	err := server.ListenAndServe()
+	err := newServer(listenAddr).ListenAndServe()
 	if errors.Is(err, http.ErrServerClosed) {
 		slog.DebugContext(ctx, "Server closed")
 		os.Exit(0)
 	} else if err != nil {
 		slog.ErrorContext(ctx, "Error while serving", slog.Any("error", err))
 		os.Exit(1)
+	}
+}
+
+// newServer bounds how long a client may take to send a request and receive the response,
+// so slow or stalled connections cannot hold goroutines indefinitely. The write timeout
+// leaves room for delivering every alert of a batch to the Matrix homeserver.
+func newServer(addr string) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      2 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
 	}
 }
 

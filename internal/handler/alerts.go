@@ -7,6 +7,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -39,6 +40,10 @@ var (
 	}, []string{"room"})
 )
 
+// MaxAlertsBodyBytes bounds the alerts request body. Alertmanager batches stay far below it,
+// and a larger body is rejected before it is decoded into memory.
+const MaxAlertsBodyBytes = 10 << 20
+
 func AlertsHandler(ctx context.Context, sendingFunc matrix.SendingFunc, templatingFunc alertmanager.TemplatingFunc, roomExtractorFunc RoomExtractorFunc, authorizerFunc AuthorizerFunc) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		httpRequestsTotal.Inc()
@@ -57,7 +62,13 @@ func AlertsHandler(ctx context.Context, sendingFunc matrix.SendingFunc, templati
 			return
 		}
 
-		data, err := alertmanager.DecodePayload(request.Body)
+		data, err := alertmanager.DecodePayload(http.MaxBytesReader(writer, request.Body, MaxAlertsBodyBytes))
+		if maxBytesError := (*http.MaxBytesError)(nil); errors.As(err, &maxBytesError) {
+			invalidPayloadTotal.Inc()
+			slog.ErrorContext(ctx, "Request body too large", slog.Int64("limit", maxBytesError.Limit))
+			writer.WriteHeader(http.StatusRequestEntityTooLarge)
+			return
+		}
 		if err != nil {
 			invalidPayloadTotal.Inc()
 			slog.ErrorContext(ctx, "Received invalid data", slog.Any("error", err))
