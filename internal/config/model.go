@@ -86,3 +86,22 @@ type ComputedValue struct {
 	AnnotationMatcher KeyValue `json:"when-matching-annotations"`
 	StatusMatcher     string   `json:"when-matching-status"`
 }
+
+// OtherRoomLabel is the metric label for every room outside the room mapping. Rooms arrive
+// verbatim from the request path, so labelling them as they are would let any client create
+// unbounded time series.
+const OtherRoomLabel = "other"
+
+// RoomLabel returns the metric label for a room: the room itself when the room mapping names it
+// as a key or a target, OtherRoomLabel otherwise.
+func (m Matrix) RoomLabel(room string) string {
+	if _, ok := m.RoomMapping[room]; ok {
+		return room
+	}
+	for _, mapped := range m.RoomMapping {
+		if mapped == room {
+			return room
+		}
+	}
+	return OtherRoomLabel
+}

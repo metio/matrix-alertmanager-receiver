@@ -57,10 +57,10 @@ func CreatingSendingFunc(ctx context.Context, configuration config.Matrix) Sendi
 			mappedRoom = mapped
 		}
 		if err := joinRoom(ctx, matrixClient, mappedRoom); err != nil {
-			joinRoomFailureTotal.WithLabelValues(mappedRoom).Inc()
+			joinRoomFailureTotal.WithLabelValues(configuration.RoomLabel(mappedRoom)).Inc()
 			slog.ErrorContext(ctx, fmt.Sprintf("Could not join room %s", room), slog.Any("error", err))
 		} else {
-			joinRoomSuccessTotal.WithLabelValues(mappedRoom).Inc()
+			joinRoomSuccessTotal.WithLabelValues(configuration.RoomLabel(mappedRoom)).Inc()
 			if respSendEvent, err := matrixClient.SendMessageEvent(ctx, id.RoomID(mappedRoom), event.NewEventType("m.room.message"), format.HTMLToContent(htmlText)); err != nil {
 				sendFailureTotal.Inc()
 				slog.ErrorContext(ctx, "Could not send message to Matrix homeserver", slog.Any("error", err))
