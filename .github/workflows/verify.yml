@@ -11,7 +11,7 @@ permissions:
 jobs:
   go:
     name: Golang
-    uses: metio/ci/.github/workflows/golang.yml@0c5579b24de42d7423d86860f771e95a8b02b114 # 2026.12.18144034
+    uses: metio/ci/.github/workflows/golang.yml@07236db4ab0856cd25373ba97f526103b3a777ba # 2026.12.18203606
   image:
     name: Container Image
     runs-on: ubuntu-latest
