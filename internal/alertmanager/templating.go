@@ -85,8 +85,8 @@ func CreateTemplatingFunc(ctx context.Context, configuration config.Templating) 
 
 		generatorUrl := maybeMapValue(alert.GeneratorURL, configuration.GeneratorURLMapping)
 		slog.DebugContext(ctx, "GeneratorURL mapped",
-			slog.String("original-url", data.ExternalURL),
-			slog.String("mapped-url", externalUrl))
+			slog.String("original-url", alert.GeneratorURL),
+			slog.String("mapped-url", generatorUrl))
 
 		silenceUrl := silenceURL(alert, externalUrl)
 		slog.DebugContext(ctx, "Silence URL computed", slog.String("silence-url", silenceUrl))
@@ -173,13 +173,18 @@ func silenceURL(alert amtemplate.Alert, externalURL string) string {
 		silenceFilter(alert.Labels))
 }
 
+// matcherValueEscaper escapes a label value for a quoted Alertmanager matcher the way
+// Alertmanager's labels.Matcher.String() does for classic label names, so that the
+// classic parser, the UTF-8 parser and the web UI all read the original value back.
+var matcherValueEscaper = strings.NewReplacer(`\`, `\\`, "\n", `\n`, `"`, `\"`)
+
 func silenceFilter(labels amtemplate.KV) string {
 	if len(labels) == 0 {
 		return ""
 	}
 	var filters []string
 	for key, value := range labels {
-		filters = append(filters, fmt.Sprintf(`%s="%s"`, key, value))
+		filters = append(filters, fmt.Sprintf(`%s="%s"`, key, matcherValueEscaper.Replace(value)))
 	}
 	sort.SliceStable(filters, func(i, j int) bool {
 		return filters[i] < filters[j]
