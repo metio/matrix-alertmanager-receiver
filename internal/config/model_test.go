@@ -61,3 +61,30 @@ func TestConfigurationLogValue_OmitsSecrets(t *testing.T) {
 	assert.NotContains(t, buf.String(), "b4sic-s3cret")
 	assert.NotContains(t, buf.String(), "acc3ss-s3cret")
 }
+
+func TestRedactURL(t *testing.T) {
+	testCases := map[string]struct {
+		raw    string
+		secret string
+		want   string
+	}{
+		"empty":              {raw: "", want: ""},
+		"plain URL":          {raw: "https://matrix.example.com", want: "https://matrix.example.com"},
+		"host only":          {raw: "example.com", want: "example.com"},
+		"host and port":      {raw: "proxy:3128", want: "proxy:3128"},
+		"user and password":  {raw: "http://user:pr0xy-s3cret@proxy:3128", secret: "pr0xy-s3cret", want: "http://user:xxxxx@proxy:3128"},
+		"user-only token":    {raw: "http://t0ken-s3cret@proxy:3128", secret: "t0ken-s3cret", want: "http://xxxxx@proxy:3128"},
+		"scheme-less":        {raw: "user:pr0xy-s3cret@proxy:3128", secret: "pr0xy-s3cret", want: "xxxxx"},
+		"invalid port":       {raw: "http://user:pr0xy-s3cret@proxy:31x8", secret: "pr0xy-s3cret", want: "xxxxx"},
+		"space in user info": {raw: "http://us er:pr0xy-s3cret@proxy:3128", secret: "pr0xy-s3cret", want: "xxxxx"},
+	}
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			got := redactURL(testCase.raw)
+			assert.Equal(t, testCase.want, got)
+			if testCase.secret != "" {
+				assert.NotContains(t, got, testCase.secret)
+			}
+		})
+	}
+}
