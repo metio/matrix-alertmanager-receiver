@@ -114,8 +114,8 @@ const redacted = "xxxxx"
 // redactURL returns raw with the credentials of its userinfo replaced by redacted. A value whose
 // userinfo cannot be located - it does not parse, or it parses without a user but contains '@',
 // as the scheme-less user:password@host does - is replaced as a whole, which also hides URLs that
-// carry '@' only in their path or query. A user name without a password is replaced too, since
-// proxies and homeservers take bearer tokens that way.
+// carry '@' only in their path or query. A user name with no or an empty password is replaced
+// too, since proxies and homeservers take bearer tokens that way.
 func redactURL(raw string) string {
 	if raw == "" {
 		return ""
@@ -130,7 +130,7 @@ func redactURL(raw string) string {
 		}
 		return raw
 	}
-	if _, hasPassword := u.User.Password(); hasPassword {
+	if password, _ := u.User.Password(); password != "" {
 		return u.Redacted()
 	}
 	u.User = url.User(redacted)

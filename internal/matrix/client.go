@@ -137,8 +137,7 @@ func joinRoom(ctx context.Context, client *mautrix.Client, roomToJoin string) er
 // may carry credentials. The reasons net/url gives quote at most a bad port, a host character or
 // an invalid percent-escape; any error that is not a *url.Error is replaced as a whole.
 func withoutURL(err error) error {
-	var urlErr *url.Error
-	if errors.As(err, &urlErr) {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
 		return urlErr.Err
 	}
 	return errors.New("invalid URL")

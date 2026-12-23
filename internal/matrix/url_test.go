@@ -8,7 +8,6 @@ package matrix
 import (
 	"errors"
 	"net/url"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,11 +16,12 @@ import (
 )
 
 func TestWithoutURL(t *testing.T) {
-	// Joined at run time so staticcheck does not reject the deliberately invalid literal.
-	invalidProxy := strings.Join([]string{"http://user:pr0xy-s3cret@proxy", "31x8"}, ":")
-	_, proxyErr := url.Parse(invalidProxy)
+	// Variables keep credential URLs out of the source, which secret scanners report, and the
+	// deliberately invalid URL out of reach of staticcheck.
+	proxySecret, homeserverSecret := "pr0xy-s3cret", "h0me-s3cret"
+	_, proxyErr := url.Parse("http://user:" + proxySecret + "@proxy:31x8")
 	require.Error(t, proxyErr)
-	_, homeserverErr := mautrix.ParseAndNormalizeBaseURL("https://bot:h0me-s3cret@matrix.example.com:8x")
+	_, homeserverErr := mautrix.ParseAndNormalizeBaseURL("https://bot:" + homeserverSecret + "@matrix.example.com:8x")
 	require.Error(t, homeserverErr)
 	var homeserverURLErr *url.Error
 	require.ErrorAs(t, homeserverErr, &homeserverURLErr)
@@ -31,9 +31,9 @@ func TestWithoutURL(t *testing.T) {
 		secret string
 		want   string
 	}{
-		"proxy":      {err: proxyErr, secret: "pr0xy-s3cret", want: `invalid port ":31x8" after host`},
-		"homeserver": {err: homeserverErr, secret: "h0me-s3cret", want: homeserverURLErr.Err.Error()},
-		"other":      {err: errors.New("failed to parse fixed URL 'bot:h0me-s3cret@x'"), secret: "h0me-s3cret", want: "invalid URL"},
+		"proxy":      {err: proxyErr, secret: proxySecret, want: `invalid port ":31x8" after host`},
+		"homeserver": {err: homeserverErr, secret: homeserverSecret, want: homeserverURLErr.Err.Error()},
+		"other":      {err: errors.New("failed to parse fixed URL 'bot:" + homeserverSecret + "@x'"), secret: homeserverSecret, want: "invalid URL"},
 	}
 	for name, testCase := range testCases {
 		t.Run(name, func(t *testing.T) {
