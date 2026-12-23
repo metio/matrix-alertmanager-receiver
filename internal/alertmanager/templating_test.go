@@ -7,6 +7,8 @@ package alertmanager
 
 import (
 	"context"
+	"log/slog"
+	"sync"
 	"testing"
 
 	"github.com/metio/matrix-alertmanager-receiver/internal/config"
@@ -102,6 +104,24 @@ func TestSilenceURL(t *testing.T) {
 			},
 			externalURL: "example.com",
 			expected:    "example.com/#/silences/new?filter=%7Belse%3D%22other%22%2C%20more%3D%22labels%22%2C%20something%3D%22value%22%7D",
+		},
+		"backslash-and-quote": {
+			alert: amtemplate.Alert{
+				Labels: map[string]string{
+					"path": "C:\\tmp \"x\"",
+				},
+			},
+			externalURL: "example.com",
+			expected:    "example.com/#/silences/new?filter=%7Bpath%3D%22C%3A%5C%5Ctmp%20%5C%22x%5C%22%22%7D",
+		},
+		"newline": {
+			alert: amtemplate.Alert{
+				Labels: map[string]string{
+					"msg": "line one\nline two",
+				},
+			},
+			externalURL: "example.com",
+			expected:    "example.com/#/silences/new?filter=%7Bmsg%3D%22line%20one%5Cnline%20two%22%7D",
 		},
 	}
 	for name, testCase := range testCases {
@@ -330,5 +350,59 @@ func TestComputedValues(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, testCase.expected, computeValues(testCase.alert, testCase.values))
 		})
+	}
+}
+
+// recordingHandler keeps every record it receives so a test can inspect what was logged.
+type recordingHandler struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func (h *recordingHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h *recordingHandler) Handle(_ context.Context, record slog.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.records = append(h.records, record.Clone())
+	return nil
+}
+
+func (h *recordingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+
+func (h *recordingHandler) WithGroup(string) slog.Handler { return h }
+
+// TestGeneratorURLMappedLog swaps the process-wide default logger and therefore must not run in parallel.
+func TestGeneratorURLMappedLog(t *testing.T) {
+	handler := &recordingHandler{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(handler))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	templating := CreateTemplatingFunc(context.Background(), config.Templating{
+		Firing:              "x",
+		ExternalURLMapping:  config.KeyValue{"http://am:9093": "https://am.example.com"},
+		GeneratorURLMapping: config.KeyValue{"http://prom:9090/graph": "https://prom.example.com/graph"},
+	})
+	_, err := templating(amtemplate.Alert{GeneratorURL: "http://prom:9090/graph"}, &amtemplate.Data{ExternalURL: "http://am:9093"})
+	assert.NoError(t, err)
+
+	handler.mu.Lock()
+	defer handler.mu.Unlock()
+	var attrs []map[string]string
+	for _, record := range handler.records {
+		if record.Message != "GeneratorURL mapped" {
+			continue
+		}
+		values := map[string]string{}
+		record.Attrs(func(attr slog.Attr) bool {
+			values[attr.Key] = attr.Value.String()
+			return true
+		})
+		attrs = append(attrs, values)
+	}
+	if assert.Len(t, attrs, 1) {
+		assert.Equal(t, "http://prom:9090/graph", attrs[0]["original-url"])
+		assert.Equal(t, "https://prom.example.com/graph", attrs[0]["mapped-url"])
 	}
 }
