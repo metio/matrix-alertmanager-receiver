@@ -7,12 +7,13 @@ package matrix
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
-	"slices"
+	"sync"
 	"time"
 
 	"github.com/metio/matrix-alertmanager-receiver/internal/config"
@@ -46,30 +47,94 @@ var (
 
 type SendingFunc func(htmlText string, roomID string)
 
-var joinedRoomIDs []string
+// joinedRooms holds the rooms the client is known to be a member of. Concurrent requests
+// read and change it, so every access holds mu; mu is never held across a call to the
+// homeserver, because such a call may take up to the client timeout.
+type joinedRooms struct {
+	mu    sync.Mutex
+	rooms map[id.RoomID]struct{}
+}
+
+func newJoinedRooms(rooms []id.RoomID) *joinedRooms {
+	j := &joinedRooms{rooms: make(map[id.RoomID]struct{}, len(rooms))}
+	for _, room := range rooms {
+		j.rooms[room] = struct{}{}
+	}
+	return j
+}
+
+func (j *joinedRooms) contains(room id.RoomID) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	_, ok := j.rooms[room]
+	return ok
+}
+
+func (j *joinedRooms) add(room id.RoomID) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.rooms[room] = struct{}{}
+}
+
+func (j *joinedRooms) remove(room id.RoomID) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	delete(j.rooms, room)
+}
 
 func CreatingSendingFunc(ctx context.Context, configuration config.Matrix) SendingFunc {
 	matrixClient := createMatrixClient(ctx, configuration)
-	fetchJoinedRooms(ctx, matrixClient)
+	joined := fetchJoinedRooms(ctx, matrixClient)
 	return func(htmlText string, room string) {
 		mappedRoom := room
 		if mapped, ok := configuration.RoomMapping[room]; ok {
 			mappedRoom = mapped
 		}
-		if err := joinRoom(ctx, matrixClient, mappedRoom); err != nil {
-			joinRoomFailureTotal.WithLabelValues(configuration.RoomLabel(mappedRoom)).Inc()
-			slog.ErrorContext(ctx, fmt.Sprintf("Could not join room %s", room), slog.Any("error", err))
-		} else {
-			joinRoomSuccessTotal.WithLabelValues(configuration.RoomLabel(mappedRoom)).Inc()
-			if respSendEvent, err := matrixClient.SendMessageEvent(ctx, id.RoomID(mappedRoom), event.NewEventType("m.room.message"), format.HTMLToContent(htmlText)); err != nil {
-				sendFailureTotal.Inc()
-				slog.ErrorContext(ctx, "Could not send message to Matrix homeserver", slog.Any("error", err))
-			} else {
-				sendSuccessTotal.Inc()
-				slog.DebugContext(ctx, fmt.Sprintf("Message %s sent to Matrix homeserver", respSendEvent.EventID))
+		roomID := id.RoomID(mappedRoom)
+		label := configuration.RoomLabel(mappedRoom)
+		content := format.HTMLToContent(htmlText)
+
+		justJoined := false
+		if !joined.contains(roomID) {
+			if err := joinRoom(ctx, matrixClient, roomID); err != nil {
+				joinRoomFailureTotal.WithLabelValues(label).Inc()
+				slog.ErrorContext(ctx, fmt.Sprintf("Could not join room %s", room), slog.Any("error", err))
+				return
 			}
+			joinRoomSuccessTotal.WithLabelValues(label).Inc()
+			joined.add(roomID)
+			justJoined = true
 		}
+
+		respSendEvent, err := sendMessage(ctx, matrixClient, roomID, content)
+		// A refusal right after a fresh join has another cause than a stale joined set, so
+		// only a room taken from the set is rejoined, and only once.
+		if err != nil && !justJoined && errors.Is(err, mautrix.MForbidden) {
+			joined.remove(roomID)
+			slog.WarnContext(ctx, "Matrix homeserver refused the message, rejoining room", slog.String("room", room), slog.Any("error", err))
+			if joinErr := joinRoom(ctx, matrixClient, roomID); joinErr != nil {
+				joinRoomFailureTotal.WithLabelValues(label).Inc()
+				sendFailureTotal.Inc()
+				slog.ErrorContext(ctx, fmt.Sprintf("Could not join room %s", room), slog.Any("error", joinErr))
+				slog.ErrorContext(ctx, "Could not send message to Matrix homeserver", slog.Any("error", err))
+				return
+			}
+			joinRoomSuccessTotal.WithLabelValues(label).Inc()
+			joined.add(roomID)
+			respSendEvent, err = sendMessage(ctx, matrixClient, roomID, content)
+		}
+		if err != nil {
+			sendFailureTotal.Inc()
+			slog.ErrorContext(ctx, "Could not send message to Matrix homeserver", slog.Any("error", err))
+			return
+		}
+		sendSuccessTotal.Inc()
+		slog.DebugContext(ctx, fmt.Sprintf("Message %s sent to Matrix homeserver", respSendEvent.EventID))
 	}
+}
+
+func sendMessage(ctx context.Context, client *mautrix.Client, roomID id.RoomID, content event.MessageEventContent) (*mautrix.RespSendEvent, error) {
+	return client.SendMessageEvent(ctx, roomID, event.NewEventType("m.room.message"), content)
 }
 
 func createMatrixClient(ctx context.Context, configuration config.Matrix) *mautrix.Client {
@@ -109,25 +174,17 @@ func createMatrixClient(ctx context.Context, configuration config.Matrix) *mautr
 	return matrixClient
 }
 
-func fetchJoinedRooms(ctx context.Context, client *mautrix.Client) {
-	joinedRooms, err := client.JoinedRooms(ctx)
+func fetchJoinedRooms(ctx context.Context, client *mautrix.Client) *joinedRooms {
+	resp, err := client.JoinedRooms(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "Could not fetch Matrix rooms", slog.Any("error", err))
 		os.Exit(1)
 	}
-	for _, roomID := range joinedRooms.JoinedRooms {
-		joinedRoomIDs = append(joinedRoomIDs, roomID.String())
-	}
+	return newJoinedRooms(resp.JoinedRooms)
 }
 
-func joinRoom(ctx context.Context, client *mautrix.Client, roomToJoin string) error {
-	if !slices.Contains(joinedRoomIDs, roomToJoin) {
-		slog.DebugContext(ctx, "Joining room", slog.String("room", roomToJoin))
-		_, err := client.JoinRoomByID(ctx, id.RoomID(roomToJoin))
-		if err != nil {
-			return err
-		}
-		joinedRoomIDs = append(joinedRoomIDs, roomToJoin)
-	}
-	return nil
+func joinRoom(ctx context.Context, client *mautrix.Client, roomID id.RoomID) error {
+	slog.DebugContext(ctx, "Joining room", slog.String("room", roomID.String()))
+	_, err := client.JoinRoomByID(ctx, roomID)
+	return err
 }
