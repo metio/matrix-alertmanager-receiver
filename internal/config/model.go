@@ -7,6 +7,8 @@ package config
 
 import (
 	"log/slog"
+	"net/url"
+	"strings"
 )
 
 type Configuration struct {
@@ -54,9 +56,9 @@ type Matrix struct {
 
 func (m *Matrix) LogValue() slog.Value {
 	return slog.GroupValue(
-		slog.String("homeserver-url", m.HomeServerURL),
+		slog.String("homeserver-url", redactURL(m.HomeServerURL)),
 		slog.String("user-id", m.UserID),
-		slog.String("proxy", m.Proxy),
+		slog.String("proxy", redactURL(m.Proxy)),
 		slog.Any("room-mapping", m.RoomMapping),
 	)
 }
@@ -104,4 +106,33 @@ func (m Matrix) RoomLabel(room string) string {
 		}
 	}
 	return OtherRoomLabel
+}
+
+// redacted replaces credentials in logged URLs, the same marker net/url's Redacted uses.
+const redacted = "xxxxx"
+
+// redactURL returns raw with the credentials of its userinfo replaced by redacted. A value whose
+// userinfo cannot be located - it does not parse, or it parses without a user but contains '@',
+// as the scheme-less user:password@host does - is replaced as a whole, which also hides URLs that
+// carry '@' only in their path or query. A user name with no or an empty password is replaced
+// too, since proxies and homeservers take bearer tokens that way.
+func redactURL(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return redacted
+	}
+	if u.User == nil {
+		if strings.Contains(raw, "@") {
+			return redacted
+		}
+		return raw
+	}
+	if password, _ := u.User.Password(); password != "" {
+		return u.Redacted()
+	}
+	u.User = url.User(redacted)
+	return u.String()
 }

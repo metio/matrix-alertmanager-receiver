@@ -7,6 +7,7 @@ package matrix
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -80,12 +81,12 @@ func createMatrixClient(ctx context.Context, configuration config.Matrix) *mautr
 		// this is similar to mautrix.NewClient but sets a proxy in the http.Client
 		hsURL, err := mautrix.ParseAndNormalizeBaseURL(configuration.HomeServerURL)
 		if err != nil {
-			slog.ErrorContext(ctx, "Failed to parse/normalize base URL", slog.Any("error", err))
+			slog.ErrorContext(ctx, "Failed to parse/normalize base URL", slog.Any("error", withoutURL(err)))
 			os.Exit(1)
 		}
 		proxyUrl, err := url.Parse(configuration.Proxy)
 		if err != nil {
-			slog.ErrorContext(ctx, "Failed to parse proxy URL", slog.Any("error", err))
+			slog.ErrorContext(ctx, "Failed to parse proxy URL", slog.Any("error", withoutURL(err)))
 			os.Exit(1)
 		}
 		matrixClient = &mautrix.Client{
@@ -100,7 +101,7 @@ func createMatrixClient(ctx context.Context, configuration config.Matrix) *mautr
 		}
 	} else {
 		if matrixClient, err = mautrix.NewClient(configuration.HomeServerURL, id.UserID(configuration.UserID), configuration.AccessToken); err != nil {
-			slog.ErrorContext(ctx, "Failed to create matrix client", slog.Any("error", err))
+			slog.ErrorContext(ctx, "Failed to create matrix client", slog.Any("error", withoutURL(err)))
 			os.Exit(1)
 		}
 	}
@@ -130,4 +131,14 @@ func joinRoom(ctx context.Context, client *mautrix.Client, roomToJoin string) er
 		joinedRoomIDs = append(joinedRoomIDs, roomToJoin)
 	}
 	return nil
+}
+
+// withoutURL returns the reason a configured URL failed to parse without the URL itself, which
+// may carry credentials. The reasons net/url gives quote at most a bad port, a host character or
+// an invalid percent-escape; any error that is not a *url.Error is replaced as a whole.
+func withoutURL(err error) error {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		return urlErr.Err
+	}
+	return errors.New("invalid URL")
 }

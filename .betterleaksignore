@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: The matrix-alertmanager-receiver Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Made-up credentials of the URL redaction tests. The entries name no commit, so they keep matching
+# after the merge queue rebases the commits that hold them.
+internal/config/model_test.go:generic-credential-uri:23
+internal/config/model_test.go:generic-password:57
+internal/config/model_test.go:generic-credential-uri:75
+internal/matrix/url_test.go:generic-credential-uri:21
