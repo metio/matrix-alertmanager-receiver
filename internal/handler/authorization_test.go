@@ -75,3 +75,60 @@ func TestCreateBasicAuthAuthorizer(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateBasicAuthAuthorizerComparesInConstantTime(t *testing.T) {
+	type comparison struct{ supplied, expected string }
+	tests := map[string]struct {
+		username string
+		password string
+	}{
+		"correct-credentials": {username: "alertmanager", password: "some-password"},
+		"wrong-username":      {username: "someone", password: "some-password"},
+		"wrong-password":      {username: "alertmanager", password: "something"},
+		"both-wrong":          {username: "someone", password: "something"},
+	}
+	for name, testcase := range tests {
+		t.Run(name, func(t *testing.T) {
+			original := credentialEqual
+			t.Cleanup(func() { credentialEqual = original })
+			var comparisons []comparison
+			credentialEqual = func(supplied string, expected string) bool {
+				comparisons = append(comparisons, comparison{supplied, expected})
+				return original(supplied, expected)
+			}
+
+			request := http.Request{Header: map[string][]string{}}
+			request.SetBasicAuth(testcase.username, testcase.password)
+			CreateBasicAuthAuthorizer("alertmanager", "some-password")(&request)
+
+			want := []comparison{
+				{testcase.username, "alertmanager"},
+				{testcase.password, "some-password"},
+			}
+			if !reflect.DeepEqual(comparisons, want) {
+				t.Errorf("got comparisons %v, want %v", comparisons, want)
+			}
+		})
+	}
+}
+
+func TestCredentialEqual(t *testing.T) {
+	tests := map[string]struct {
+		supplied string
+		expected string
+		want     bool
+	}{
+		"equal":          {supplied: "secret", expected: "secret", want: true},
+		"different":      {supplied: "secrex", expected: "secret", want: false},
+		"prefix":         {supplied: "sec", expected: "secret", want: false},
+		"empty-supplied": {supplied: "", expected: "secret", want: false},
+		"both-empty":     {supplied: "", expected: "", want: true},
+	}
+	for name, testcase := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := credentialEqual(testcase.supplied, testcase.expected); got != testcase.want {
+				t.Errorf("got %v, want %v", got, testcase.want)
+			}
+		})
+	}
+}
