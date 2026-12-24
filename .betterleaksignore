@@ -7,3 +7,9 @@ internal/config/model_test.go:generic-credential-uri:23
 internal/config/model_test.go:generic-password:57
 internal/config/model_test.go:generic-credential-uri:75
 internal/matrix/url_test.go:generic-credential-uri:21
+
+# Made-up credentials of the basic-auth comparison test.
+internal/handler/authorization_test.go:generic-password:85
+internal/handler/authorization_test.go:generic-password:86
+internal/handler/authorization_test.go:generic-password:87
+internal/handler/authorization_test.go:generic-password:88
