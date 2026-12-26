@@ -22,11 +22,12 @@ import (
 func TestAlertsHandlerRejectsOversizedBody(t *testing.T) {
 	sent := 0
 	alertsHandler := AlertsHandler(context.Background(),
-		func(string, string) { sent++ },
+		func(string, string) error { sent++; return nil },
 		func(template.Alert, *template.Data) (string, error) { return "message", nil },
 		CreateRoomExtractor("/alerts/"),
 		CreateAlwaysAllowedAuthorizer(),
-		func(room string) string { return room })
+		func(room string) string { return room },
+		func(string) bool { return true })
 
 	alert := `{"status":"firing","labels":{},"annotations":{}},`
 	count := MaxAlertsBodyBytes/len(alert) + 1
@@ -47,11 +48,12 @@ func TestAlertsHandlerRejectsOversizedBody(t *testing.T) {
 func TestAlertsHandlerAcceptsBodyWithinLimit(t *testing.T) {
 	sent := 0
 	alertsHandler := AlertsHandler(context.Background(),
-		func(string, string) { sent++ },
+		func(string, string) error { sent++; return nil },
 		func(template.Alert, *template.Data) (string, error) { return "message", nil },
 		CreateRoomExtractor("/alerts/"),
 		CreateAlwaysAllowedAuthorizer(),
-		func(room string) string { return room })
+		func(room string) string { return room },
+		func(string) bool { return true })
 
 	request := httptest.NewRequest(http.MethodPost, "/alerts/room", strings.NewReader(`{"alerts":[{"status":"firing"}]}`))
 	recorder := httptest.NewRecorder()
@@ -68,11 +70,12 @@ func TestAlertsHandlerAcceptsBodyWithinLimit(t *testing.T) {
 func TestAlertsHandlerBoundsRoomLabel(t *testing.T) {
 	alertsTotal.Reset()
 	alertsHandler := AlertsHandler(context.Background(),
-		func(string, string) {},
+		func(string, string) error { return nil },
 		func(template.Alert, *template.Data) (string, error) { return "message", nil },
 		CreateRoomExtractor("/alerts/"),
 		CreateAlwaysAllowedAuthorizer(),
-		config.Matrix{RoomMapping: map[string]string{"ops": "!ops:example.com"}}.RoomLabel)
+		config.Matrix{RoomMapping: map[string]string{"ops": "!ops:example.com"}}.RoomLabel,
+		func(string) bool { return true })
 
 	paths := []string{"/alerts/ops", "/alerts/!ops:example.com"}
 	for i := range 100 {

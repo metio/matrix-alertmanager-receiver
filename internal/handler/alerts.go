@@ -44,7 +44,7 @@ var (
 // and a larger body is rejected before it is decoded into memory.
 const MaxAlertsBodyBytes = 10 << 20
 
-func AlertsHandler(ctx context.Context, sendingFunc matrix.SendingFunc, templatingFunc alertmanager.TemplatingFunc, roomExtractorFunc RoomExtractorFunc, authorizerFunc AuthorizerFunc, roomLabelFunc func(room string) string) http.HandlerFunc {
+func AlertsHandler(ctx context.Context, sendingFunc matrix.SendingFunc, templatingFunc alertmanager.TemplatingFunc, roomExtractorFunc RoomExtractorFunc, authorizerFunc AuthorizerFunc, roomLabelFunc func(room string) string, roomAcceptedFunc func(room string) bool) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		httpRequestsTotal.Inc()
 
@@ -84,7 +84,7 @@ func AlertsHandler(ctx context.Context, sendingFunc matrix.SendingFunc, templati
 			alertsTotal.WithLabelValues(roomLabelFunc(room)).Inc()
 			if message, templateError := templatingFunc(alert, data); templateError == nil {
 				slog.DebugContext(ctx, "Created message", slog.String("html", message))
-				sendingFunc(message, room)
+				_ = sendingFunc(message, room)
 			}
 		}
 		writer.WriteHeader(http.StatusOK)

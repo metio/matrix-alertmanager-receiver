@@ -108,6 +108,17 @@ func (m Matrix) RoomLabel(room string) string {
 	return OtherRoomLabel
 }
 
+// AcceptsRoom reports whether a request for room can be delivered. Every room named in the
+// request path can; the empty room only when the room mapping has an empty key, which makes
+// the bare alerts path a default room.
+func (m Matrix) AcceptsRoom(room string) bool {
+	if room != "" {
+		return true
+	}
+	_, ok := m.RoomMapping[room]
+	return ok
+}
+
 // redacted replaces credentials in logged URLs, the same marker net/url's Redacted uses.
 const redacted = "xxxxx"
 
