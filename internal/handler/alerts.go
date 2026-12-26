@@ -8,6 +8,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -62,6 +63,14 @@ func AlertsHandler(ctx context.Context, sendingFunc matrix.SendingFunc, templati
 			return
 		}
 
+		room := roomExtractorFunc(request)
+		slog.DebugContext(ctx, "Extracted roomID", slog.String("room", room))
+		if !roomAcceptedFunc(room) {
+			slog.ErrorContext(ctx, "No room in request path", slog.String("path", request.URL.Path))
+			http.Error(writer, "no room in request path", http.StatusBadRequest)
+			return
+		}
+
 		data, err := alertmanager.DecodePayload(http.MaxBytesReader(writer, request.Body, MaxAlertsBodyBytes))
 		if maxBytesError := (*http.MaxBytesError)(nil); errors.As(err, &maxBytesError) {
 			invalidPayloadTotal.Inc()
@@ -77,15 +86,28 @@ func AlertsHandler(ctx context.Context, sendingFunc matrix.SendingFunc, templati
 		}
 		slog.DebugContext(ctx, "Received valid data", slog.String("remote-address", request.RemoteAddr))
 
-		room := roomExtractorFunc(request)
-		slog.DebugContext(ctx, "Extracted roomID", slog.String("room", room))
-
+		failed := 0
 		for _, alert := range data.Alerts {
 			alertsTotal.WithLabelValues(roomLabelFunc(room)).Inc()
-			if message, templateError := templatingFunc(alert, data); templateError == nil {
-				slog.DebugContext(ctx, "Created message", slog.String("html", message))
-				_ = sendingFunc(message, room)
+			message, templateError := templatingFunc(alert, data)
+			if templateError != nil {
+				slog.WarnContext(ctx, "Sending fallback message for alert the template could not render", slog.Any("error", templateError))
+				message = alertmanager.FallbackMessage(alert)
 			}
+			slog.DebugContext(ctx, "Created message", slog.String("html", message))
+			if err := sendingFunc(message, room); err != nil {
+				failed++
+			}
+		}
+
+		// Alertmanager retries only 5xx answers, and always with the whole group.
+		if failed > 0 {
+			slog.ErrorContext(ctx, "Could not deliver all alerts to Matrix",
+				slog.Int("failed", failed),
+				slog.Int("alerts", len(data.Alerts)),
+				slog.String("room", roomLabelFunc(room)))
+			http.Error(writer, fmt.Sprintf("%d of %d alerts could not be delivered to Matrix", failed, len(data.Alerts)), http.StatusBadGateway)
+			return
 		}
 		writer.WriteHeader(http.StatusOK)
 	}
