@@ -103,6 +103,8 @@ matrix:
   # define short names for Matrix room ID
   room-mapping:
     simple-name: "!qohfwef7qwerf:example.com"
+    # an empty key names the room for requests to the bare alerts path. Without it, such requests are rejected
+    "": "!defaultroom:example.com"
 
 # configuration of the templating features
 templating:
@@ -171,6 +173,8 @@ Template are written using Golang's [html/template](https://pkg.go.dev/html/temp
 - `GeneratorURL`: The GeneratorURL value of the original [alert data](https://prometheus.io/docs/alerting/latest/notifications/#alert) send by the Alertmanager mapped by the mapping section in the configuration file. If no entry exists in the map, the original value will be available as-is in the template.
 - `SilenceURL`: The calculated URL to silence an alert. This should be used like this `<a href="{{ .SilenceURL }}">Silence</a>` or similar.
 - `ComputedValues`: Map of computed values defined in the configuration file.
+
+An alert that the template fails on is posted as a fallback message with its status and labels, so it still reaches the room. Each failure is counted in the `matrix_alertmanager_receiver_templating_failure_total` metric.
 
 #### ExternalURL
 
@@ -283,6 +287,19 @@ Besides the functions available in plain Golang templates, the following functio
 - `RegexReplace`: Replaces matches of a regex pattern with a replacement string. Example: `{{ .SilenceURL | RegexReplace "^http://[^/]+" "https://alertmanager.example.com" }}`.
 
 Please open a ticket in case you need additional functions from the Golang SDK.
+
+## Response status
+
+The alerts endpoint answers with one of the following HTTP status codes:
+
+- `200`: Every alert was delivered to the Matrix room, including alerts posted as a fallback message.
+- `400`: The payload is invalid, or the request path names no room and `matrix.room-mapping` has no empty key.
+- `401`: The request carries no valid credentials.
+- `405`: The request uses a method other than `POST`.
+- `413`: The request body is too large.
+- `502`: The room could not be joined or the message could not be sent for at least one alert. Every other alert of the request was still attempted.
+
+An Alertmanager retries a notification after a `502`, and always sends the whole alert group again. Alerts of the group that were already delivered can therefore appear more than once in the room. It does not retry a notification after a `4xx` status, but counts it as failed in its `alertmanager_notifications_failed_total` metric.
 
 ## Metrics
 
