@@ -12,9 +12,9 @@ import (
 )
 
 type Configuration struct {
-	HTTPServer HTTPServer `json:"http"`
-	Matrix     Matrix     `json:"matrix"`
-	Templating Templating `json:"templating"`
+	HTTPServer HTTPServer `yaml:"http"`
+	Matrix     Matrix     `yaml:"matrix"`
+	Templating Templating `yaml:"templating"`
 }
 
 func (c *Configuration) LogValue() slog.Value {
@@ -26,13 +26,13 @@ func (c *Configuration) LogValue() slog.Value {
 }
 
 type HTTPServer struct {
-	Address          string `json:"address"`
-	Port             int    `json:"port"`
-	AlertsPathPrefix string `json:"alerts-path-prefix"`
-	MetricsPath      string `json:"metrics-path"`
-	MetricsEnabled   bool   `json:"metrics-enabled"`
-	BasicUsername    string `json:"basic-username"`
-	BasicPassword    string `json:"basic-password"`
+	Address          string `yaml:"address"`
+	Port             int    `yaml:"port"`
+	AlertsPathPrefix string `yaml:"alerts-path-prefix"`
+	MetricsPath      string `yaml:"metrics-path"`
+	MetricsEnabled   bool   `yaml:"metrics-enabled"`
+	BasicUsername    string `yaml:"basic-username"`
+	BasicPassword    string `yaml:"basic-password"`
 }
 
 func (h *HTTPServer) LogValue() slog.Value {
@@ -47,11 +47,11 @@ func (h *HTTPServer) LogValue() slog.Value {
 }
 
 type Matrix struct {
-	HomeServerURL string            `json:"homeserver-url"`
-	UserID        string            `json:"user-id"`
-	AccessToken   string            `json:"access-token"`
-	Proxy         string            `json:"proxy"`
-	RoomMapping   map[string]string `json:"room-mapping"`
+	HomeServerURL string            `yaml:"homeserver-url"`
+	UserID        string            `yaml:"user-id"`
+	AccessToken   string            `yaml:"access-token"`
+	Proxy         string            `yaml:"proxy"`
+	RoomMapping   map[string]string `yaml:"room-mapping"`
 }
 
 func (m *Matrix) LogValue() slog.Value {
@@ -64,11 +64,11 @@ func (m *Matrix) LogValue() slog.Value {
 }
 
 type Templating struct {
-	ExternalURLMapping  KeyValue        `json:"external-url-mapping"`
-	GeneratorURLMapping KeyValue        `json:"generator-url-mapping"`
-	ComputedValues      []ComputedValue `json:"computed-values"`
-	Firing              string          `json:"firing-template"`
-	Resolved            string          `json:"resolved-template"`
+	ExternalURLMapping  KeyValue        `yaml:"external-url-mapping"`
+	GeneratorURLMapping KeyValue        `yaml:"generator-url-mapping"`
+	ComputedValues      []ComputedValue `yaml:"computed-values"`
+	Firing              string          `yaml:"firing-template"`
+	Resolved            string          `yaml:"resolved-template"`
 }
 
 func (t *Templating) LogValue() slog.Value {
@@ -83,10 +83,10 @@ func (t *Templating) LogValue() slog.Value {
 type KeyValue map[string]string
 
 type ComputedValue struct {
-	Values            KeyValue `json:"values"`
-	LabelMatcher      KeyValue `json:"when-matching-labels"`
-	AnnotationMatcher KeyValue `json:"when-matching-annotations"`
-	StatusMatcher     string   `json:"when-matching-status"`
+	Values            KeyValue `yaml:"values"`
+	LabelMatcher      KeyValue `yaml:"when-matching-labels"`
+	AnnotationMatcher KeyValue `yaml:"when-matching-annotations"`
+	StatusMatcher     string   `yaml:"when-matching-status"`
 }
 
 // OtherRoomLabel is the metric label for every room outside the room mapping. Rooms arrive
