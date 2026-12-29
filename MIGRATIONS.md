@@ -10,6 +10,11 @@ This file contains migration guidelines for updating the matrix-alertmanager-rec
 - Requests to the alerts path without a room, such as `/alerts/`, are answered with `400 Bad Request` unless `matrix.room-mapping` has an empty key. Add the room to the webhook URL of your Alertmanager, or map the empty key to a default room.
 - Requests are answered with `502 Bad Gateway` when joining the room or sending a message fails for at least one alert. An Alertmanager then retries the whole alert group, so alerts that were already delivered can appear more than once.
 - Alerts that the configured template cannot render are posted as a fallback message with their status and labels instead of being dropped.
+- A configuration file that does not decode stops the receiver with the cause in the log. This covers YAML syntax errors and values of the wrong type, such as a quoted `port: "1234"` or a list as `basic-password`, which used to leave the field at its zero value.
+- Environment variables are expanded inside a parsed value or key, so their content can no longer add YAML structure such as lists, mappings, anchors or comments. Both `key: ${VAR}` and `key: "${VAR}"` take the value verbatim and need no extra quoting.
+- Configuration keys match exactly, in lower case as documented. Keys such as `Port:` or `HTTP:` used to be accepted and are ignored.
+- Values of text fields are taken as written. `basic-password: 0123` and `access-token: yes` used to become `83` and `true`, and stay `0123` and `yes`.
+- A key defined twice in one mapping is an error.
 
 # Starting with version 2025.9.17
 
