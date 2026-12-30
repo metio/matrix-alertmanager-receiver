@@ -9,7 +9,9 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"reflect"
 	"regexp"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -43,6 +45,7 @@ func decodeConfiguration(content []byte) (*Configuration, error) {
 		return &Configuration{}, nil
 	}
 	expandEnvVariables(&document)
+	normalizeKeys(&document, reflect.TypeFor[Configuration](), map[typedNode]bool{})
 	var configuration Configuration
 	if err := document.Decode(&configuration); err != nil {
 		return nil, err
@@ -81,6 +84,60 @@ func expandEnvVariables(node *yaml.Node) {
 	default:
 		for _, child := range node.Content {
 			expandEnvVariables(child)
+		}
+	}
+}
+
+// typedNode is a mapping or a list of the file together with the configuration type it fills.
+type typedNode struct {
+	node   *yaml.Node
+	target reflect.Type
+}
+
+// normalizeKeys rewrites each key below node that differs from a configuration key only in case to
+// the documented spelling. The decoder ignores such a key like an unknown one, and an ignored
+// Basic-Password would leave the receiver open. The keys of maps, such as room names, stay as
+// they are. visited ends the walk at an anchor that contains itself, which the decoder reports.
+func normalizeKeys(node *yaml.Node, target reflect.Type, visited map[typedNode]bool) {
+	switch node.Kind {
+	case yaml.DocumentNode:
+		normalizeKeys(node.Content[0], target, visited)
+	case yaml.AliasNode:
+		normalizeKeys(node.Alias, target, visited)
+	case yaml.SequenceNode:
+		list := typedNode{node, target}
+		if visited[list] {
+			return
+		}
+		visited[list] = true
+		// Either a list of the configuration or the mappings one merge key names.
+		if target.Kind() == reflect.Slice {
+			target = target.Elem()
+		}
+		for _, item := range node.Content {
+			normalizeKeys(item, target, visited)
+		}
+	case yaml.MappingNode:
+		mapping := typedNode{node, target}
+		if target.Kind() != reflect.Struct || visited[mapping] {
+			return
+		}
+		visited[mapping] = true
+		for i := 0; i < len(node.Content); i += 2 {
+			key, value := node.Content[i], node.Content[i+1]
+			if key.Kind == yaml.AliasNode {
+				key = key.Alias
+			}
+			if key.ShortTag() == "!!merge" {
+				normalizeKeys(value, target, visited)
+				continue
+			}
+			for _, field := range reflect.VisibleFields(target) {
+				if name := field.Tag.Get("yaml"); strings.EqualFold(key.Value, name) {
+					node.Content[i] = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: name, Line: key.Line, Column: key.Column}
+					normalizeKeys(value, field.Type, visited)
+				}
+			}
 		}
 	}
 }
