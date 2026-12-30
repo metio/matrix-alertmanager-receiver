@@ -181,6 +181,11 @@ func TestParseConfigurationRejectsDecodeErrors(t *testing.T) {
 		"mistyped-password": mistypedPassword,
 		"quoted-port":       "http: {port: \"1234\"}\n" + requiredFields,
 		"syntax-error":      "http: [",
+		"keys-twice":        "http: {port: 1234, basic-password: a, Basic-Password: b}\n" + requiredFields,
+		"recursive-merge":   "http: &http\n  port: 1234\n  <<: *http\n" + requiredFields,
+		"recursive-list":    "list: &list [*list]\nhttp:\n  port: 1234\n  <<: *list\n" + requiredFields,
+		"flow-variable":     "http: {port: 1234, basic-password: ${UNSET_VARIABLE}}\n" + requiredFields,
+		"flow-entry":        "http: {port: 1234, ${UNSET_VARIABLE}}\n" + requiredFields,
 	}
 	for name, body := range testCases {
 		t.Run(name, func(t *testing.T) {
@@ -261,5 +266,69 @@ func TestSampleConfigurationParses(t *testing.T) {
 	configuration := ParseConfiguration(t.Context(), "../../config.sample.yaml")
 	if assert.NotNil(t, configuration) {
 		assert.Equal(t, "!somewhere:example.com", configuration.Matrix.RoomMapping["warnings"])
+	}
+}
+
+func TestParseConfigurationIgnoresTheCaseOfKeys(t *testing.T) {
+	t.Setenv("KEY", "Basic-Password")
+	testCases := map[string]string{
+		"password":        "http:\n  port: 1234\n  Basic-Password: secret\n",
+		"every-key":       "HTTP:\n  PORT: 1234\n  BASIC-PASSWORD: secret\n",
+		"variable":        "http:\n  port: 1234\n  ${KEY}: secret\n",
+		"key-alias":       "name: &key Basic-Password\nhttp:\n  port: 1234\n  *key : secret\n",
+		"section-alias":   "shared: &shared {Port: 1234, Basic-Password: secret}\nhttp: *shared\n",
+		"merge":           "shared: &shared {Basic-Password: secret}\nhttp:\n  port: 1234\n  <<: *shared\n",
+		"list-of-merges":  "a: &a {Port: 1234}\nb: &b {Basic-Password: secret}\nhttp:\n  <<: [*a, *b]\n",
+		"merge-in-merged": "a: &a {Basic-Password: secret}\nb: &b\n  Port: 1234\n  <<: *a\nhttp:\n  <<: *b\n",
+	}
+	for name, body := range testCases {
+		t.Run(name, func(t *testing.T) {
+			configuration := parse(t, body+requiredFields)
+			if assert.NotNil(t, configuration) {
+				assert.Equal(t, 1234, configuration.HTTPServer.Port)
+				assert.Equal(t, "secret", configuration.HTTPServer.BasicPassword)
+			}
+		})
+	}
+}
+
+func TestParseConfigurationNormalizesAnAnchorForEverySection(t *testing.T) {
+	configuration := parse(t, `
+shared: &shared {Port: 1234, Basic-Password: secret, User-ID: u, Access-Token: t}
+matrix:
+  homeserver-url: h
+  <<: *shared
+http:
+  <<: *shared
+templating: {firing-template: x}
+`)
+	if assert.NotNil(t, configuration) {
+		assert.Equal(t, 1234, configuration.HTTPServer.Port)
+		assert.Equal(t, "secret", configuration.HTTPServer.BasicPassword)
+		assert.Equal(t, "u", configuration.Matrix.UserID)
+		assert.Equal(t, "t", configuration.Matrix.AccessToken)
+	}
+}
+
+func TestParseConfigurationKeepsTheCaseOfMapKeys(t *testing.T) {
+	configuration := parse(t, `
+http: {port: 1234}
+matrix:
+  homeserver-url: h
+  user-id: u
+  access-token: t
+  Room-Mapping: {Port: "!a:example.com"}
+templating:
+  firing-template: x
+  Computed-Values:
+    - Values: {Color: red}
+      When-Matching-Labels: {Values: V}
+`)
+	if assert.NotNil(t, configuration) {
+		assert.Equal(t, map[string]string{"Port": "!a:example.com"}, configuration.Matrix.RoomMapping)
+		assert.Equal(t, []ComputedValue{{
+			Values:       KeyValue{"Color": "red"},
+			LabelMatcher: KeyValue{"Values": "V"},
+		}}, configuration.Templating.ComputedValues)
 	}
 }
