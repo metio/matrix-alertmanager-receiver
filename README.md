@@ -204,7 +204,11 @@ Using the above configuration, all alerts whose `GeneratorURL` original value is
 
 #### Environment Variables
 
-You can read environment variables in the configuration file by using `${VARIABLE}` with `VARIABLE` being the name of the environment variable you want to read. If such a variable exists, we will replace `${VARIABLE}` with whatever it is set to. If no such variable exists, we will retain `${VARIABLE` as-is. 
+You can read environment variables in the configuration file by using `${VARIABLE}` with `VARIABLE` being the name of the environment variable you want to read. If such a variable exists, we will replace `${VARIABLE}` with whatever it is set to. If no such variable exists, we will retain `${VARIABLE}` as-is.
+
+Variables can be used in values and keys. Their content is used verbatim and never read as YAML. In block style, a password may therefore contain characters such as `&`, `!` or `#` without extra quoting. Inside `{...}` and `[...]`, a reference must be quoted, as in `{basic-password: "${PW}"}`.
+
+The `port` and `metrics-enabled` fields take numbers and booleans from an unquoted variable, as in `port: ${PORT}`. This works only in block style.
 
 #### Computed Values
 

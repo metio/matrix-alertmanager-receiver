@@ -65,5 +65,3 @@ google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fw
 google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
 maunium.net/go/mautrix v0.34.0 h1:T5UPC+Vly9A3yD/yr+P7QuNDyk29j+HBu/YCHDdfYVQ=
 maunium.net/go/mautrix v0.34.0/go.mod h1:mwb4fsncvMSZA6zga5LdL3YLHJ7YoXQ2gDsmeW1g8jo=
-sigs.k8s.io/yaml v1.6.0 h1:G8fkbMSAFqgEFgh4b1wmtzDnioxFCUgTZhlbj5P9QYs=
-sigs.k8s.io/yaml v1.6.0/go.mod h1:796bPqUfzR/0jLAl6XjHl3Ck7MiyVv8dbTdyT3/pMf4=

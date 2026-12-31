@@ -8,7 +8,7 @@ matrix:
   user-id: "@user:matrix.example.com"
   access-token: secret
   room-mapping:
-    warnings: !somewhere:example.com
+    warnings: "!somewhere:example.com"
 templating:
   external-url-mapping:
     "alertmanager:9093": https://alertmanager.example.com
